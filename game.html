@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Game | M-Gon</title>
+<style>
+:root{color-scheme:dark;--bg:#090b12;--panel:#151a27;--line:#293247;--cyan:#57d9ff;--orange:#ff9a43}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% 0%,#18243a,var(--bg) 55%);color:#edf4ff;font:16px/1.55 system-ui,Arial,sans-serif}
+header,main,footer{width:min(1000px,92%);margin:auto}header{padding:28px 0 10px}h1{font-size:clamp(2.2rem,7vw,4.5rem);letter-spacing:.12em;margin:10px 0;color:white}h2{color:var(--cyan)}p{color:#c4cede}nav{display:flex;flex-wrap:wrap;gap:9px;margin:18px 0}nav a,.button{color:#eaf8ff;text-decoration:none;border:1px solid var(--line);background:#111827;padding:9px 13px;border-radius:9px}nav a:hover,.button:hover{border-color:var(--cyan);color:var(--cyan)}main{padding:22px 0 50px}.panel{background:#111827dd;border:1px solid var(--line);border-radius:16px;padding:22px;margin:16px 0;box-shadow:0 12px 40px #0004}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}.tag{color:var(--cyan);font-size:.85rem;letter-spacing:.12em;text-transform:uppercase}.muted{color:#91a0b8}footer{padding:15px 0 35px;color:#91a0b8;font-size:.9rem}button{cursor:pointer}
+</style>
+</head>
+<body><header><div class="tag">A geometry experiment</div><h1>M-GON</h1>
+<nav>
+  <a href="index.html">Home</a>
+  <a href="game.html">Play</a>
+  <a href="abilities.html">Abilities</a>
+  <a href="attacks.html">Attacks</a>
+  <a href="energy.html">Energy</a>
+  <a href="manual.html">Manual</a>
+  <a href="zalgo.html">Zalgo</a>
+</nav>
+</header><main>
+<section class="panel">
+  <div class="grid">
+    <div><strong>Level:</strong> <span id="level">1</span> &nbsp; <strong>Health:</strong> <span id="health">100</span></div>
+    <div><strong>Energy:</strong> <span id="energy">100</span> &nbsp; <strong>Orbs:</strong> <span id="orbs">0/5</span></div>
+  </div>
+  <p class="muted">Move: A/D or ←/→ · Jump: W/↑/Space · Laser: J · Shield: K · High Power: L</p>
+  <canvas id="game" width="960" height="540" style="display:block;width:100%;height:auto;background:#080d18;border:1px solid #34415a;border-radius:12px"></canvas>
+  <p id="message" aria-live="polite">Collect 5 data-orbs to open the portal.</p>
+  <button class="button" id="restart">Restart level</button>
+</section>
+<script>
+(() => {
+const c=document.getElementById('game'),ctx=c.getContext('2d');
+const ui={level:document.getElementById('level'),health:document.getElementById('health'),energy:document.getElementById('energy'),orbs:document.getElementById('orbs'),message:document.getElementById('message')};
+const keys={};let level=1,health=100,energy=100,collected=0,portalOpen=false,gameOver=false,last=0,laserTimer=0,shieldTimer=0,power=false;
+let player,orbs,enemies,platforms,portal;
+function makeLevel(){
+ player={x:65,y:420,w:28,h:34,vx:0,vy:0,ground:false,face:1};
+ platforms=[{x:0,y:500,w:960,h:40},{x:160,y:420,w:150,h:16},{x:380,y:350,w:160,h:16},{x:625,y:420,w:150,h:16},{x:760,y:290,w:120,h:16}];
+ orbs=[{x:220,y:385},{x:440,y:315},{x:690,y:385},{x:815,y:255},{x:535,y:465}].map(o=>({...o,taken:false}));
+ enemies=[{x:480,y:468,vx:1.2},{x:730,y:468,vx:-1.1}];
+ portal={x:875,y:438,r:25};collected=0;portalOpen=false;gameOver=false;
+ ui.message.textContent='Collect 5 data-orbs to open the portal.';
+}
+function hit(a,b){return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y}
+function update(dt){
+ if(gameOver)return;
+ const speed=power?4.7:3.6;
+ if(keys.ArrowLeft||keys.a){player.vx=-speed;player.face=-1}else if(keys.ArrowRight||keys.d){player.vx=speed;player.face=1}else player.vx*=.78;
+ if((keys.ArrowUp||keys.w||keys[' '])&&player.ground){player.vy=-9.7;player.ground=false}
+ player.vy=Math.min(player.vy+.48,12);player.x=Math.max(0,Math.min(930,player.x+player.vx));player.y+=player.vy;player.ground=false;
+ for(const p of platforms){if(player.vy>=0&&player.x+player.w>p.x&&player.x<p.x+p.w&&player.y+player.h>=p.y&&player.y+player.h-player.vy<=p.y){player.y=p.y-player.h;player.vy=0;player.ground=true}}
+ if(player.y>570){health-=20;player.x=65;player.y=420;player.vy=0;if(health<=0){health=0;gameOver=true;ui.message.textContent='SYSTEM FAILURE — restart the level.'}}
+ for(const o of orbs){if(!o.taken&&Math.hypot(player.x+14-o.x,player.y+17-o.y)<28){o.taken=true;collected++;energy=Math.min(100,energy+12)}}
+ if(collected===5&&!portalOpen){portalOpen=true;ui.message.textContent='Portal online. Reach the blue portal!'}
+ for(const e of enemies){e.x+=e.vx;if(e.x<350||e.x>850)e.vx*=-1;if(hit(player,{x:e.x,y:e.y,w:25,h:30})&&shieldTimer<=0){health-=.25*dt;if(health<=0){health=0;gameOver=true;ui.message.textContent='SYSTEM FAILURE — restart the level.'}}}
+ if(keys.j&&energy>=12&&laserTimer<=0){energy-=12;laserTimer=420}
+ if(laserTimer>0){laserTimer-=dt;for(const e of enemies){if(Math.abs(e.y-player.y)<38&&((player.face===1&&e.x>player.x&&e.x<player.x+260)||(player.face===-1&&e.x<player.x&&e.x>player.x-260)))e.x=-100}}
+ if(keys.k&&energy>=.35){energy-=.35*dt;shieldTimer=100}else shieldTimer=Math.max(0,shieldTimer-dt);
+ if(keys.l&&energy>0)power=true;else power=false;
+ if(power)energy=Math.max(0,energy-.025*dt);else energy=Math.min(100,energy+.008*dt);
+ if(portalOpen&&Math.hypot(player.x+14-portal.x,player.y+17-portal.y)<42){level++;health=Math.min(100,health+15);energy=100;makeLevel();ui.message.textContent='You entered a new test chamber. Level '+level+'.'}
+ ui.level.textContent=level;ui.health.textContent=Math.ceil(health);ui.energy.textContent=Math.floor(energy);ui.orbs.textContent=collected+'/5';
+}
+function draw(){
+ ctx.clearRect(0,0,960,540);ctx.strokeStyle='#15253b';ctx.lineWidth=1;
+ for(let x=0;x<960;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,540);ctx.stroke()}for(let y=0;y<540;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(960,y);ctx.stroke()}
+ for(const p of platforms){ctx.fillStyle='#65748c';ctx.fillRect(p.x,p.y,p.w,p.h);ctx.fillStyle='#a9bacd';ctx.fillRect(p.x,p.y,p.w,3)}
+ for(const o of orbs)if(!o.taken){ctx.beginPath();ctx.fillStyle='#59dcff';ctx.shadowColor='#59dcff';ctx.shadowBlur=16;ctx.arc(o.x,o.y,8,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0}
+ for(const e of enemies){ctx.fillStyle='#ff526d';ctx.fillRect(e.x,e.y,25,30);ctx.fillStyle='#fff';ctx.fillRect(e.x+6,e.y+8,4,4);ctx.fillRect(e.x+16,e.y+8,4,4)}
+ ctx.beginPath();ctx.strokeStyle=portalOpen?'#64e8ff':'#35445c';ctx.lineWidth=6;ctx.shadowColor='#48dfff';ctx.shadowBlur=portalOpen?22:0;ctx.arc(portal.x,portal.y,portal.r,0,Math.PI*2);ctx.stroke();ctx.shadowBlur=0;
+ ctx.fillStyle=power?'#ffad52':'#f4f7ff';ctx.fillRect(player.x,player.y,player.w,player.h);ctx.fillStyle='#111827';ctx.fillRect(player.x+(player.face===1?18:5),player.y+9,5,5);
+ if(shieldTimer>0){ctx.beginPath();ctx.strokeStyle='#7be8ff';ctx.lineWidth=3;ctx.arc(player.x+14,player.y+17,29,0,Math.PI*2);ctx.stroke()}
+ if(laserTimer>0){ctx.fillStyle='#ffb34d';ctx.fillRect(player.face===1?player.x+28:player.x-230,player.y+14,230,5)}
+ if(gameOver){ctx.fillStyle='#000b';ctx.fillRect(0,0,960,540);ctx.fillStyle='white';ctx.font='bold 34px system-ui';ctx.textAlign='center';ctx.fillText('SYSTEM FAILURE',480,260);ctx.textAlign='start'}
+}
+function loop(t){const dt=Math.min(32,t-last||16);last=t;update(dt);draw();requestAnimationFrame(loop)}
+window.addEventListener('keydown',e=>{const k=e.key.length===1?e.key.toLowerCase():e.key;keys[k]=true;if(['ArrowLeft','ArrowRight','ArrowUp',' '].includes(e.key))e.preventDefault()});
+window.addEventListener('keyup',e=>{const k=e.key.length===1?e.key.toLowerCase():e.key;keys[k]=false});
+document.getElementById('restart').onclick=()=>{health=100;energy=100;makeLevel()};
+makeLevel();requestAnimationFrame(loop);
+})();
+</script>
+</main><footer>M-Gon — build your way out.</footer></body></html>
